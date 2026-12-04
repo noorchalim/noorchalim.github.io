@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uji webhook Feishu</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 560px; margin: 0 auto; padding: 16px; color: #14212E; background: #EEF2F4; }
+  h1 { font-size: 20px; }
+  label { display: block; margin: 12px 0 4px; font-size: 14px; color: #5B6B7A; }
+  input { width: 100%; padding: 10px; font: inherit; border: 1px solid #D5DDE3; border-radius: 8px; box-sizing: border-box; }
+  button { margin-top: 10px; width: 100%; padding: 12px; font: inherit; font-weight: 600; border: 0; border-radius: 8px; background: #0F6E78; color: #fff; }
+  button.alt { background: #fff; color: #14212E; border: 1px solid #D5DDE3; }
+  pre { background: #fff; border: 1px solid #D5DDE3; border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>Uji webhook Feishu</h1>
+<label for="url">URL webhook</label>
+<input id="url" placeholder="https://..." autocomplete="off">
+<label for="secret">Kode rahasia</label>
+<input id="secret" value="GANTI-DENGAN-KODE-ANDA" autocomplete="off">
+<label for="ticket">TicketID uji</label>
+<input id="ticket" value="REG-001" autocomplete="off">
+
+<button id="b1">Uji 1: mode cors (baca jawaban)</button>
+<button id="b2" class="alt">Uji 2: mode no-cors (kirim saja)</button>
+
+<h2 style="font-size:16px;margin-top:20px">Hasil</h2>
+<pre id="out">Belum ada uji.</pre>
+
+<script>
+var out = document.getElementById("out");
+function payload() {
+  var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+  return JSON.stringify({
+    ticketId: document.getElementById("ticket").value.trim(),
+    scannedAt: d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()),
+    device: "uji",
+    secret: document.getElementById("secret").value.trim()
+  });
+}
+document.getElementById("b1").onclick = async function () {
+  out.textContent = "Mengirim (cors)...";
+  try {
+    var res = await fetch(document.getElementById("url").value.trim(), { method: "POST", headers: { "Content-Type": "application/json" }, body: payload() });
+    var txt = await res.text();
+    out.textContent = "HASIL 1: jawaban terbaca.\nHTTP " + res.status + "\n" + txt + "\n\nArtinya mode cors bisa dipakai.";
+  } catch (e) {
+    out.textContent = "HASIL 2: gagal/diblokir browser (" + e.message + ").\nBisa CORS, bisa juga tidak ada internet.\nCek Base: kalau baris tetap berubah, kirimannya sampai. Coba Uji 2.";
+  }
+};
+document.getElementById("b2").onclick = async function () {
+  out.textContent = "Mengirim (no-cors)...";
+  try {
+    await fetch(document.getElementById("url").value.trim(), { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: payload() });
+    out.textContent = "Terkirim, jawaban memang tidak bisa dibaca di mode ini.\nCek Base: apakah CheckList dan CheckIn terisi?\nJika ya, pakai mode no-cors di Pengaturan scanner.\nJika tidak, Feishu mungkin menolak isi text/plain (lihat Riwayat alur kerja).";
+  } catch (e) {
+    out.textContent = "Gagal kirim: " + e.message;
+  }
+};
+</script>
+</body>
+</html>
