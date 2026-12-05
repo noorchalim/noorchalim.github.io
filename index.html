@@ -238,7 +238,7 @@ function ambilTicketId(teks) {
 
 async function kirim(ticketId) {
   setStatus("wait", "Mengirim...", ticketId);
-const payload = JSON.stringify({ ticketId: ticketId, secret: SECRET, scanTime: scanTime() });
+const payload = JSON.stringify({ ticketId: ticketId, secret: SECRET, timeScan: scanTime() });
   
   try {
     const headers = { "Content-Type": "application/json" };
