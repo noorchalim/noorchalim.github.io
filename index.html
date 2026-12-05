@@ -229,10 +229,17 @@ function ambilTicketId(teks) {
   return teks;
 }
 
+  function scanTime() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " +
+         p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+
 async function kirim(ticketId) {
   setStatus("wait", "Mengirim...", ticketId);
-  const payload = JSON.stringify({ ticketId: ticketId, secret: SECRET });
-
+const payload = JSON.stringify({ ticketId: ticketId, secret: SECRET, scanTime: scanTime() });
+  
   try {
     const headers = { "Content-Type": "application/json" };
     if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
