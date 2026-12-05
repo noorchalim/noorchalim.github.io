@@ -2,149 +2,318 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scanner Check-in</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Check-in Scanner</title>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #fff; text-align: center; }
-  h1 { font-size: 20px; margin: 16px 0 8px; }
-  #reader { width: 100%; max-width: 420px; margin: 0 auto; }
-  #status { margin: 16px auto; padding: 16px; max-width: 420px; border-radius: 12px;
-            font-size: 20px; font-weight: 600; background: #333; word-break: break-word; }
-  #status.ok { background: #1b8f3c; }
-  #status.err { background: #c62828; }
-  #status.wait { background: #b8860b; }
-  button { font-size: 16px; padding: 10px 20px; border-radius: 8px; border: 0; margin: 4px; }
-  ul { list-style: none; padding: 0 16px; max-width: 420px; margin: 8px auto; text-align: left; font-size: 14px; }
-  li { padding: 6px 0; border-bottom: 1px solid #333; }
+  :root {
+    --bg: #0b1220;
+    --card: #131c31;
+    --line: #22304f;
+    --text: #e8eefc;
+    --muted: #8da0c4;
+    --blue: #3b82f6;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --accent: var(--blue);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(1200px 600px at 50% -10%, #1b2b52 0%, var(--bg) 60%);
+    padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px);
+  }
+  .wrap { max-width: 460px; margin: 0 auto; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 2px 14px; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: .2px; }
+  header p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+  .chip {
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 14px; font-size: 13px; color: var(--muted); white-space: nowrap;
+  }
+  .chip b { color: var(--text); font-size: 16px; margin-left: 4px; }
+
+  /* Kamera */
+  .viewfinder {
+    position: relative; width: 100%; aspect-ratio: 1 / 1; overflow: hidden;
+    border-radius: 24px; background: #000; border: 2px solid var(--line);
+    box-shadow: 0 20px 50px rgba(0,0,0,.45);
+    transition: border-color .25s, box-shadow .25s;
+  }
+  .viewfinder.ok   { border-color: var(--green); box-shadow: 0 0 0 4px rgba(34,197,94,.25), 0 20px 50px rgba(0,0,0,.45); }
+  .viewfinder.warn { border-color: var(--amber); box-shadow: 0 0 0 4px rgba(245,158,11,.25), 0 20px 50px rgba(0,0,0,.45); }
+  .viewfinder.err  { border-color: var(--red);   box-shadow: 0 0 0 4px rgba(239,68,68,.25), 0 20px 50px rgba(0,0,0,.45); }
+  #reader { width: 100%; height: 100%; border: none !important; }
+  #reader video { width: 100% !important; height: 100% !important; object-fit: cover; }
+  #reader img, #reader canvas { display: none !important; }
+
+  .frame { position: absolute; inset: 14%; pointer-events: none; }
+  .frame i { position: absolute; width: 34px; height: 34px; border: 4px solid #fff; opacity: .95; }
+  .frame i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 14px; }
+  .frame i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-top-right-radius: 14px; }
+  .frame i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-bottom-left-radius: 14px; }
+  .frame i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-bottom-right-radius: 14px; }
+  .laser {
+    position: absolute; left: 14%; right: 14%; height: 2px; top: 14%;
+    background: linear-gradient(90deg, transparent, var(--blue), transparent);
+    box-shadow: 0 0 14px 2px rgba(59,130,246,.8);
+    animation: scan 2.4s ease-in-out infinite alternate; pointer-events: none;
+  }
+  .viewfinder.busy .laser { display: none; }
+  @keyframes scan { from { top: 14%; } to { top: 86%; } }
+
+  /* Status */
+  .status {
+    margin-top: 16px; display: flex; gap: 14px; align-items: center;
+    background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--accent);
+    border-radius: 18px; padding: 16px; transition: border-color .25s;
+  }
+  .status .ico {
+    flex: 0 0 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+    font-size: 24px; background: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .status .t { font-size: 17px; font-weight: 700; }
+  .status .d { font-size: 13px; color: var(--muted); margin-top: 3px; word-break: break-word; }
+  .status.idle { --accent: var(--blue); }
+  .status.wait { --accent: var(--amber); }
+  .status.ok   { --accent: var(--green); }
+  .status.warn { --accent: var(--amber); }
+  .status.err  { --accent: var(--red); }
+
+  /* Tombol */
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  button {
+    font: inherit; font-weight: 600; color: var(--text); cursor: pointer;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 10px; transition: transform .08s, background .2s;
+  }
+  button:active { transform: scale(.97); }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+  /* Riwayat */
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 24px 2px 8px; }
+  #riwayat { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+  #riwayat li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  #riwayat li:last-child { border-bottom: 0; }
+  #riwayat .kosong { color: var(--muted); justify-content: center; }
+  .tid { font-weight: 700; }
+  .jam { color: var(--muted); font-size: 12px; }
+  .badge { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+  .badge.ok   { background: rgba(34,197,94,.16);  color: var(--green); }
+  .badge.warn { background: rgba(245,158,11,.16); color: var(--amber); }
+  .badge.err  { background: rgba(239,68,68,.16);  color: var(--red); }
+
+  /* Input manual */
+  .sheet { position: fixed; inset: 0; display: none; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.6); z-index: 10; }
+  .sheet.show { display: flex; }
+  .sheet .box {
+    width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 24px 24px 0 0; padding: 22px 20px calc(env(safe-area-inset-bottom) + 22px);
+  }
+  .sheet h3 { margin: 0 0 12px; font-size: 18px; }
+  .sheet input {
+    width: 100%; font: inherit; font-size: 18px; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px; outline: none;
+  }
+  .sheet input:focus { border-color: var(--blue); }
+  .sheet .actions { margin-top: 14px; }
 </style>
 </head>
 <body>
-<h1>Scanner Check-in</h1>
-<div id="reader"></div>
-<div id="status">Mengaktifkan kamera...</div>
-<div>
-  <button id="btnManual">Input manual</button>
-  <button id="btnGanti">Ganti kamera</button>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Check-in Scanner</h1>
+      <p>Arahkan kamera ke QR tiket</p>
+    </div>
+    <div class="chip">Terkirim<b id="jumlah">0</b></div>
+  </header>
+
+  <div class="viewfinder" id="vf">
+    <div id="reader"></div>
+    <div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="laser"></div>
+  </div>
+
+  <div class="status idle" id="status">
+    <div class="ico" id="sIco">📷</div>
+    <div>
+      <div class="t" id="sTitle">Mengaktifkan kamera...</div>
+      <div class="d" id="sDesc">Izinkan akses kamera jika diminta</div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button id="btnManual">⌨️ Input manual</button>
+    <button id="btnGanti">🔄 Ganti kamera</button>
+  </div>
+
+  <h2>Riwayat terakhir</h2>
+  <ul id="riwayat"><li class="kosong">Belum ada scan</li></ul>
 </div>
-<ul id="riwayat"></ul>
+
+<div class="sheet" id="sheet">
+  <div class="box">
+    <h3>Input manual</h3>
+    <input id="inputManual" type="text" placeholder="Contoh: REG-001" autocomplete="off" autocapitalize="characters">
+    <div class="actions">
+      <button id="btnBatal">Batal</button>
+      <button id="btnKirim" class="primary">Kirim</button>
+    </div>
+  </div>
+</div>
 
 <script>
 // ====== PENGATURAN ======
 const URL_WEBHOOK = "https://t1t1znfrnmk.feishu.cn/base/workflow/webhook/event/JqFJapncxwxFqIhfBincca8Hn0e";
 const SECRET = "korrunv";
-const TOKEN = "";            // isi jika Token pembawa di Feishu dinyalakan (lihat catatan)
+const TOKEN = "";            // isi jika Token pembawa di Feishu dinyalakan
 const JEDA_MS = 2500;        // jeda antar scan
 // ========================
 
-const statusEl = document.getElementById("status");
-const riwayatEl = document.getElementById("riwayat");
-let sibuk = false;
-let kameraIdx = 0;
-let daftarKamera = [];
+const $ = (id) => document.getElementById(id);
+const vf = $("vf"), statusEl = $("status");
+let sibuk = false, kameraIdx = 0, daftarKamera = [], jumlah = 0, resetTimer = null;
 const scanner = new Html5Qrcode("reader");
 
-function tampil(teks, kelas) {
-  statusEl.textContent = teks;
-  statusEl.className = kelas || "";
+const IKON = { idle: "📷", wait: "⏳", ok: "✅", warn: "📤", err: "⚠️" };
+
+function setStatus(tipe, judul, detail) {
+  statusEl.className = "status " + tipe;
+  $("sIco").textContent = IKON[tipe];
+  $("sTitle").textContent = judul;
+  $("sDesc").textContent = detail || "";
+  vf.className = "viewfinder" + (tipe === "idle" ? "" : " busy") +
+                 (["ok", "warn", "err"].includes(tipe) ? " " + tipe : "");
+  clearTimeout(resetTimer);
+  if (["ok", "warn", "err"].includes(tipe)) {
+    resetTimer = setTimeout(() => setStatus("idle", "Siap scan", "Arahkan kamera ke QR tiket"), 4000);
+  }
 }
 
-function catat(teks) {
-  const li = document.createElement("li");
-  li.textContent = new Date().toLocaleTimeString("id-ID") + "  " + teks;
-  riwayatEl.prepend(li);
-  while (riwayatEl.children.length > 8) riwayatEl.lastChild.remove();
+function umpan(tipe) {
+  try { if (navigator.vibrate) navigator.vibrate(tipe === "ok" ? 120 : [80, 60, 80]); } catch (e) {}
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.value = tipe === "err" ? 220 : 880;
+    g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.12);
+  } catch (e) {}
 }
+
+function catat(tid, tipe, label) {
+  const kosong = riwayat.querySelector(".kosong");
+  if (kosong) kosong.remove();
+  const li = document.createElement("li");
+  li.innerHTML = '<div><div class="tid"></div><div class="jam"></div></div><span class="badge ' + tipe + '"></span>';
+  li.querySelector(".tid").textContent = tid;
+  li.querySelector(".jam").textContent = new Date().toLocaleTimeString("id-ID");
+  li.querySelector(".badge").textContent = label;
+  riwayat.prepend(li);
+  while (riwayat.children.length > 8) riwayat.lastChild.remove();
+}
+const riwayat = $("riwayat");
 
 // Ambil ticketId dari isi QR. Jika QR berupa link dengan ?ticketId=XXX, ambil XXX.
 function ambilTicketId(teks) {
-  teks = teks.trim();
+  teks = (teks || "").trim();
   try {
-    const u = new URL(teks);
-    const p = u.searchParams.get("ticketId");
+    const p = new URL(teks).searchParams.get("ticketId");
     if (p) return p;
   } catch (e) {}
   return teks;
 }
 
 async function kirim(ticketId) {
-  tampil("Mengirim " + ticketId + " ...", "wait");
+  setStatus("wait", "Mengirim...", ticketId);
   const payload = JSON.stringify({ ticketId: ticketId, secret: SECRET });
 
   try {
     const headers = { "Content-Type": "application/json" };
     if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
-    const res = await fetch(URL_WEBHOOK, { method: "POST", headers, body: payload });
+    const res = await fetch(URL_WEBHOOK, { method: "POST", headers: headers, body: payload });
     const data = await res.json().catch(() => ({}));
     if (res.ok && data.code === 0) {
-      tampil("✅ " + ticketId + " tercatat", "ok");
-      catat("✅ " + ticketId);
+      jumlah++; $("jumlah").textContent = jumlah;
+      setStatus("ok", "Check-in berhasil", ticketId);
+      catat(ticketId, "ok", "Berhasil"); umpan("ok");
     } else {
-      tampil("❌ Gagal: " + ticketId + "\n" + JSON.stringify(data), "err");
-      catat("❌ " + ticketId + " " + JSON.stringify(data));
+      setStatus("err", "Gagal diproses", ticketId + " · " + JSON.stringify(data));
+      catat(ticketId, "err", "Gagal"); umpan("err");
     }
     return;
   } catch (e) {
-    // Kemungkinan diblokir CORS. Coba kirim tanpa membaca respons.
+    // Kemungkinan diblokir CORS, coba kirim tanpa membaca respons.
   }
 
   try {
     await fetch(URL_WEBHOOK, {
-      method: "POST",
-      mode: "no-cors",
-      headers: { "Content-Type": "text/plain" },
-      body: payload
+      method: "POST", mode: "no-cors",
+      headers: { "Content-Type": "text/plain" }, body: payload
     });
-    tampil("📤 " + ticketId + " terkirim (hasil tidak bisa diverifikasi, cek Feishu)", "wait");
-    catat("📤 " + ticketId + " (tanpa verifikasi)");
+    jumlah++; $("jumlah").textContent = jumlah;
+    setStatus("warn", "Terkirim, belum terverifikasi", ticketId + " · cek kolom CheckList di Feishu");
+    catat(ticketId, "warn", "Terkirim"); umpan("ok");
   } catch (e) {
-    tampil("❌ Tidak ada koneksi: " + e.message, "err");
-    catat("❌ " + ticketId + " gagal kirim");
+    setStatus("err", "Tidak ada koneksi", e.message);
+    catat(ticketId, "err", "Gagal"); umpan("err");
   }
 }
 
 async function prosesHasil(teks) {
   if (sibuk) return;
-  sibuk = true;
   const id = ambilTicketId(teks);
-  if (id) await kirim(id);
+  if (!id) return;
+  sibuk = true;
+  await kirim(id);
   setTimeout(() => { sibuk = false; }, JEDA_MS);
-}
-
-async function mulai() {
-  try {
-    daftarKamera = await Html5Qrcode.getCameras();
-    if (!daftarKamera.length) { tampil("Kamera tidak ditemukan", "err"); return; }
-    // pilih kamera belakang jika ada
-    const idx = daftarKamera.findIndex(c => /back|rear|belakang|environment/i.test(c.label));
-    kameraIdx = idx >= 0 ? idx : 0;
-    await jalankan();
-  } catch (e) {
-    tampil("Kamera tidak bisa diakses: " + e + "\nPastikan izin kamera diizinkan dan halaman dibuka lewat https.", "err");
-  }
 }
 
 async function jalankan() {
   if (scanner.isScanning) await scanner.stop();
   await scanner.start(
     daftarKamera[kameraIdx].id,
-    { fps: 10, qrbox: { width: 250, height: 250 } },
+    { fps: 10, aspectRatio: 1 },
     prosesHasil,
     () => {}
   );
-  tampil("Arahkan kamera ke QR");
+  setStatus("idle", "Siap scan", "Arahkan kamera ke QR tiket");
 }
 
-document.getElementById("btnGanti").onclick = async () => {
+async function mulai() {
+  try {
+    daftarKamera = await Html5Qrcode.getCameras();
+    if (!daftarKamera.length) { setStatus("err", "Kamera tidak ditemukan"); return; }
+    const idx = daftarKamera.findIndex((c) => /back|rear|belakang|environment/i.test(c.label));
+    kameraIdx = idx >= 0 ? idx : daftarKamera.length - 1;
+    await jalankan();
+  } catch (e) {
+    setStatus("err", "Kamera tidak bisa diakses", "Izinkan kamera dan buka halaman lewat https. " + e);
+  }
+}
+
+$("btnGanti").onclick = async () => {
   if (daftarKamera.length < 2) return;
   kameraIdx = (kameraIdx + 1) % daftarKamera.length;
   await jalankan();
 };
 
-document.getElementById("btnManual").onclick = () => {
-  const id = prompt("Masukkan TicketID (contoh: REG-001)");
-  if (id) prosesHasil(id);
+const sheet = $("sheet"), inputManual = $("inputManual");
+$("btnManual").onclick = () => { sheet.classList.add("show"); inputManual.value = ""; setTimeout(() => inputManual.focus(), 50); };
+$("btnBatal").onclick = () => sheet.classList.remove("show");
+$("btnKirim").onclick = () => {
+  const v = inputManual.value.trim();
+  if (!v) return;
+  sheet.classList.remove("show");
+  prosesHasil(v);
 };
+inputManual.addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnKirim").click(); });
+sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.classList.remove("show"); });
 
 mulai();
 </script>
