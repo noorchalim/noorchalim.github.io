@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanner Check-in</title>
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #111; color: #fff; text-align: center; }
+  h1 { font-size: 20px; margin: 16px 0 8px; }
+  #reader { width: 100%; max-width: 420px; margin: 0 auto; }
+  #status { margin: 16px auto; padding: 16px; max-width: 420px; border-radius: 12px;
+            font-size: 20px; font-weight: 600; background: #333; word-break: break-word; }
+  #status.ok { background: #1b8f3c; }
+  #status.err { background: #c62828; }
+  #status.wait { background: #b8860b; }
+  button { font-size: 16px; padding: 10px 20px; border-radius: 8px; border: 0; margin: 4px; }
+  ul { list-style: none; padding: 0 16px; max-width: 420px; margin: 8px auto; text-align: left; font-size: 14px; }
+  li { padding: 6px 0; border-bottom: 1px solid #333; }
+</style>
+</head>
+<body>
+<h1>Scanner Check-in</h1>
+<div id="reader"></div>
+<div id="status">Mengaktifkan kamera...</div>
+<div>
+  <button id="btnManual">Input manual</button>
+  <button id="btnGanti">Ganti kamera</button>
+</div>
+<ul id="riwayat"></ul>
+
+<script>
+// ====== PENGATURAN ======
+const URL_WEBHOOK = "https://t1t1znfrnmk.feishu.cn/base/workflow/webhook/event/JqFJapncxwxFqIhfBincca8Hn0e";
+const SECRET = "korrunv";
+const TOKEN = "";            // isi jika Token pembawa di Feishu dinyalakan (lihat catatan)
+const JEDA_MS = 2500;        // jeda antar scan
+// ========================
+
+const statusEl = document.getElementById("status");
+const riwayatEl = document.getElementById("riwayat");
+let sibuk = false;
+let kameraIdx = 0;
+let daftarKamera = [];
+const scanner = new Html5Qrcode("reader");
+
+function tampil(teks, kelas) {
+  statusEl.textContent = teks;
+  statusEl.className = kelas || "";
+}
+
+function catat(teks) {
+  const li = document.createElement("li");
+  li.textContent = new Date().toLocaleTimeString("id-ID") + "  " + teks;
+  riwayatEl.prepend(li);
+  while (riwayatEl.children.length > 8) riwayatEl.lastChild.remove();
+}
+
+// Ambil ticketId dari isi QR. Jika QR berupa link dengan ?ticketId=XXX, ambil XXX.
+function ambilTicketId(teks) {
+  teks = teks.trim();
+  try {
+    const u = new URL(teks);
+    const p = u.searchParams.get("ticketId");
+    if (p) return p;
+  } catch (e) {}
+  return teks;
+}
+
+async function kirim(ticketId) {
+  tampil("Mengirim " + ticketId + " ...", "wait");
+  const payload = JSON.stringify({ ticketId: ticketId, secret: SECRET });
+
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (TOKEN) headers["Authorization"] = "Bearer " + TOKEN;
+    const res = await fetch(URL_WEBHOOK, { method: "POST", headers, body: payload });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.code === 0) {
+      tampil("✅ " + ticketId + " tercatat", "ok");
+      catat("✅ " + ticketId);
+    } else {
+      tampil("❌ Gagal: " + ticketId + "\n" + JSON.stringify(data), "err");
+      catat("❌ " + ticketId + " " + JSON.stringify(data));
+    }
+    return;
+  } catch (e) {
+    // Kemungkinan diblokir CORS. Coba kirim tanpa membaca respons.
+  }
+
+  try {
+    await fetch(URL_WEBHOOK, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain" },
+      body: payload
+    });
+    tampil("📤 " + ticketId + " terkirim (hasil tidak bisa diverifikasi, cek Feishu)", "wait");
+    catat("📤 " + ticketId + " (tanpa verifikasi)");
+  } catch (e) {
+    tampil("❌ Tidak ada koneksi: " + e.message, "err");
+    catat("❌ " + ticketId + " gagal kirim");
+  }
+}
+
+async function prosesHasil(teks) {
+  if (sibuk) return;
+  sibuk = true;
+  const id = ambilTicketId(teks);
+  if (id) await kirim(id);
+  setTimeout(() => { sibuk = false; }, JEDA_MS);
+}
+
+async function mulai() {
+  try {
+    daftarKamera = await Html5Qrcode.getCameras();
+    if (!daftarKamera.length) { tampil("Kamera tidak ditemukan", "err"); return; }
+    // pilih kamera belakang jika ada
+    const idx = daftarKamera.findIndex(c => /back|rear|belakang|environment/i.test(c.label));
+    kameraIdx = idx >= 0 ? idx : 0;
+    await jalankan();
+  } catch (e) {
+    tampil("Kamera tidak bisa diakses: " + e + "\nPastikan izin kamera diizinkan dan halaman dibuka lewat https.", "err");
+  }
+}
+
+async function jalankan() {
+  if (scanner.isScanning) await scanner.stop();
+  await scanner.start(
+    daftarKamera[kameraIdx].id,
+    { fps: 10, qrbox: { width: 250, height: 250 } },
+    prosesHasil,
+    () => {}
+  );
+  tampil("Arahkan kamera ke QR");
+}
+
+document.getElementById("btnGanti").onclick = async () => {
+  if (daftarKamera.length < 2) return;
+  kameraIdx = (kameraIdx + 1) % daftarKamera.length;
+  await jalankan();
+};
+
+document.getElementById("btnManual").onclick = () => {
+  const id = prompt("Masukkan TicketID (contoh: REG-001)");
+  if (id) prosesHasil(id);
+};
+
+mulai();
+</script>
+</body>
+</html>
